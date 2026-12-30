@@ -23,9 +23,10 @@ itp info                 # Show pane layout
 itp server start         # Optional daemon, makes commands faster
 ```
 
-`itp --help` lists everything. [`hammerspoon/iterm.lua`] has optional [Hammerspoon] keybindings; load it from your `init.lua` to enable them.
+`itp --help` lists everything. [`hammerspoon/iterm.lua`] adds a [Hammerspoon] mode for these (`alt-shift-t`, then `?` for help); [hammerspoon-files] loads it if this module is checked out. It runs `itp` from `~/.rc/iterm/.venv`, so run `uv sync` here first.
 
 [iTerm2]: https://iterm2.com/
 [Hammerspoon]: https://www.hammerspoon.org/
+[hammerspoon-files]: https://github.com/ryan-williams/hammerspoon-files
 [`hammerspoon/iterm.lua`]: hammerspoon/iterm.lua
 [runsascoded/.rc]: https://github.com/runsascoded/.rc

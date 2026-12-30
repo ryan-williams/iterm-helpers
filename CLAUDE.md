@@ -7,24 +7,25 @@ Python CLI and Hammerspoon integration for managing iTerm2 panes, layouts, and c
 This module provides:
 1. **Python CLI** (`iterm-pane` or `itp`) for iTerm2 pane operations via the iTerm2 Python API
 2. **Hammerspoon integration** for hotkey-driven pane management
-3. **Preset layouts** for common development workflows (Claude + shell stacks)
+3. **Pane stacks** for common development workflows (Claude + shell, optionally + dev server)
 
 ## Architecture
 
 ```
 ~/.rc/iterm/
 ├── CLAUDE.md           # This file
+├── README.md
+├── .iterm-rc           # `itpt` alias
 ├── pyproject.toml      # UV project config
 ├── src/
 │   └── iterm_pane/
 │       ├── __init__.py
 │       ├── cli.py      # Click CLI entry point
 │       ├── api.py      # iTerm2 API wrapper (async)
-│       ├── layouts.py  # Preset layout definitions
-│       └── actions.py  # High-level action implementations
-├── hammerspoon/
-│   └── iterm.lua       # HS mode and keybindings (sourced by ~/.rc/hammerspoon/init.lua)
-└── README.md
+│       ├── actions.py  # High-level action implementations
+│       └── daemon.py   # Optional background daemon (`itp server`)
+└── hammerspoon/
+    └── iterm.lua       # HS mode and keybindings (loaded by ~/.rc/hammerspoon/init.lua)
 ```
 
 ## Core Concepts
@@ -85,50 +86,34 @@ itp stack --dev --dev-cmd "pnpm dev"   # Custom dev command
 itp unstack
 ```
 
-### Pane Movement
+### Columns
 
 ```bash
-# Move current vertical column left/right within tab
-itp move-left
+itp move-left                  # Move current column left within tab
 itp move-right
-
-# Move current vertical column to another tab
-itp move-to-tab [TAB_INDEX]    # 0-indexed, or creates new tab
-itp move-to-tab --new          # Always create new tab
-
-# Swap two vertical columns
-itp swap [COLUMN_INDEX]        # Swap with specified column
-```
-
-### Layout Operations
-
-```bash
-# Create N-column layout in current tab
-itp layout [N]
-itp layout 4                   # 4 vertical columns
-
-# Apply stack preset to all columns
-itp layout 4 --stack           # 4 columns, each with 2-pane stack
-itp layout 4 --stack --dev     # 4 columns, each with 3-pane stack
-
-# Query current layout
-itp info                       # Show current pane tree structure
-itp info --json                # JSON output for scripting
+itp equalize                   # Make all columns equal width
+itp focus 0                    # Focus column by index (0-indexed)
+itp focus --left               # Leftmost column (also `--right`)
+itp switch ~/c/project         # Interrupt all panes in the column, cd them, restart Claude on top
+itp switch -N ~/c/project      # Same, without starting Claude
 ```
 
 ### Pane Operations
 
 ```bash
-# Send command to current pane
-itp send "npm run dev"
+itp send "npm run dev"         # Send command to current pane
+itp send-column "git status"   # Send text to every pane in the column, once
+itp broadcast                  # Mirror typing to every pane in the column (`-O`: off)
+itp cd /path/to/dir            # Change directory in current pane
+itp info                       # Show current pane layout (`-j`: JSON)
+```
 
-# Change directory in current pane
-itp cd /path/to/dir
+Commands that change panes take `-n` / `--dry-run`.
 
-# Focus specific pane by index or position
-itp focus [INDEX]
-itp focus --left               # Leftmost pane
-itp focus --right              # Rightmost pane
+### Daemon
+
+```bash
+itp server start|stop|status   # Keeps an iTerm2 connection open, for faster commands
 ```
 
 ### Tab Titles
@@ -149,42 +134,23 @@ The pane name is the session's `autoName`: whatever title the pane last set by e
 
 ## Hammerspoon Integration
 
-### iTerm Mode
+`~/.rc/hammerspoon/init.lua` `dofile`s `hammerspoon/iterm.lua` and calls `setup(k)`, where `k` is its window management modal. It runs `itp` from this directory's `.venv`, and starts the daemon on mode entry if needed.
 
-A new Hammerspoon mode specifically for iTerm pane management, activated from within the existing window management mode or via a dedicated hotkey.
+**Mode entry**: `alt-shift-t` (global), or `shift-i` within window management mode (`ctrl-i` there opens the omnibar directly).
 
-**Mode Entry**: `alt-shift-t` (global) or `T` (within window mgmt mode)
-
-**Mode Indicator**: Distinct visual overlay ("🖥️ iTERM PANE MODE")
-
-### Keybindings (within iTerm mode)
-
-| Key | Action | Description |
-|-----|--------|-------------|
-| `s` | `itp stack` | Convert to 2-pane Claude stack |
-| `S` | `itp stack --dev` | Convert to 3-pane dev stack |
-| `u` | `itp unstack` | Collapse stack to single pane |
-| `h` / `←` | `itp move-left` | Move column left |
-| `l` / `→` | `itp move-right` | Move column right |
-| `H` | `itp swap 0` | Swap with leftmost |
-| `L` | `itp swap -1` | Swap with rightmost |
-| `t` | `itp move-to-tab --new` | Move to new tab |
-| `1-9` | `itp focus N` | Focus Nth column |
-| `c` | `itp send "claude"` | Start Claude in focused pane |
-| `C` | `itp send "claude -c"` | Continue Claude session |
-| `d` | `itp send "npm run dev"` | Start dev server |
-| `i` | `itp info` | Show pane info |
-| `Escape` / mode key | Exit mode | Return to normal |
-
-### Integration with Parent init.lua
-
-The `~/.rc/hammerspoon/init.lua` should source this module:
-
-```lua
--- At end of init.lua
-local iterm = require("iterm.hammerspoon.iterm")
-iterm.setup()
-```
+| Key | Action |
+|-----|--------|
+| `s` / `S` | `itp stack` / `itp stack --dev` |
+| `u` | `itp unstack` |
+| `1`-`9` | Focus Nth column |
+| `b` / `B` | Column broadcast on / off |
+| `c` / `C` | Send `claude` / `claude -c` |
+| `d` | Send `npm run dev` |
+| `p` / `P` | Prompt for a directory and `itp switch` (`P`: without Claude) |
+| `i` | Show pane info |
+| `space` / `/` | Omnibar |
+| `?` | Help |
+| `Escape` / `alt-shift-t` | Exit mode |
 
 ## iTerm2 Python API Notes
 
@@ -244,8 +210,8 @@ uv sync                # Install dependencies
 itp info
 itp stack --dry-run    # Preview without executing
 
-# Test Hammerspoon integration
-hs -c 'require("iterm.hammerspoon.iterm").test()'
+# Reload Hammerspoon after editing iterm.lua (or press alt-r); failures print to its console
+hs -c 'hs.reload()'
 ```
 
 ## Dependencies
@@ -253,7 +219,6 @@ hs -c 'require("iterm.hammerspoon.iterm").test()'
 - Python 3.11+
 - `iterm2` - iTerm2 Python API
 - `click` - CLI framework
-- `utz` - CLI helpers (optional)
 
 ## Implementation Notes
 
@@ -292,6 +257,7 @@ new_session = await session.async_split_pane(
 
 ## Future Enhancements
 
+- **More column operations**: swap two columns, move a column to another tab, create an N-column layout
 - **Omnibar search**: Quick-switch between pane stacks by directory/project name
 - **Session persistence**: Save/restore layouts with associated directories and commands
 - **Named layouts**: Define and apply named layout presets (e.g., "4-col-claude", "2-col-dev")

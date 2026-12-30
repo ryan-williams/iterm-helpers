@@ -1,7 +1,7 @@
 -- iTerm Pane Management Mode for Hammerspoon
--- Source this from ~/.rc/hammerspoon/init.lua:
---   local iterm = require("iterm.hammerspoon.iterm")
---   iterm.setup()
+-- Loaded by ~/.rc/hammerspoon/init.lua:
+--   local iterm = dofile(os.getenv("HOME") .. "/.rc/iterm/hammerspoon/iterm.lua")
+--   iterm.setup(k)  -- `k`: window management modal (optional)
 
 local M = {}
 
@@ -11,8 +11,6 @@ M.config = {
     cli = os.getenv("HOME") .. "/.rc/iterm/.venv/bin/itp",
     -- Mode activation hotkey (global): {modifiers, key}
     mode_hotkey = { {"alt", "shift"}, "t" },
-    -- Mode activation from window mgmt mode
-    mode_key_in_wm = "T",
 }
 
 -- Mode state
@@ -58,8 +56,8 @@ end
 
 -- Helper: Check if daemon is running
 local function daemonRunning()
-    local output = hs.execute(M.config.cli .. " server status 2>&1", true)
-    return output and output:find("running") ~= nil
+    local output = hs.execute(M.config.cli .. " server status 2>&1")
+    return output ~= nil and output:find("is running", 1, true) ~= nil
 end
 
 -- Helper: Ensure daemon is running
@@ -74,7 +72,7 @@ end
 -- Helper: Run itp command
 local function itp(args)
     local cmd = M.config.cli .. " " .. args
-    hs.execute(cmd, true)  -- true = use user's shell
+    hs.execute(cmd)
 end
 
 -- Helper: Create and show the omnibar/chooser
@@ -159,7 +157,7 @@ function M.setup(windowMgmtMode)
         if not daemonRunning() then
             hs.alert.show("Starting iTerm daemon...", 1.5)
             -- Run daemon in background with nohup, detached from this process
-            hs.execute("nohup " .. M.config.cli .. " server start >/dev/null 2>&1 &", true)
+            hs.execute("nohup " .. M.config.cli .. " server start >/dev/null 2>&1 &")
             -- Check periodically if it's ready
             hs.timer.doAfter(0.5, function()
                 if daemonRunning() then
